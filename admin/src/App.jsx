@@ -198,7 +198,7 @@ function App() {
               collapsed ? "md:ml-20" : "md:ml-64"
             }`}
           >
-            <Navbar />
+            <Navbar collapsed={collapsed} />
             <main className="pt-16 p-6">
               <Suspense
                 fallback={
@@ -214,7 +214,9 @@ function App() {
                       role="status"
                       aria-label="Loading admin page"
                     />
-                    <p className="mt-3 text-sm text-gray-400">Loading page...</p>
+                    <p className="mt-3 text-sm text-gray-400">
+                      Loading page...
+                    </p>
                   </div>
                 }
               >
