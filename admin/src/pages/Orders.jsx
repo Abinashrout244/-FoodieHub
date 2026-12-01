@@ -8,6 +8,7 @@ import {
   FiChevronDown,
 } from "react-icons/fi";
 import { orderAPI } from "../services/api";
+import { useSocket } from "../context/SocketContext";
 import toast from "react-hot-toast";
 
 const statuses = [
@@ -29,12 +30,27 @@ const statusColors = {
 };
 
 const Orders = () => {
+  const { socket } = useSocket();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetchOrders();
   }, []);
+
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleNewOrder = (order) => {
+      setOrders((current) => {
+        if (current.some((item) => item._id === order._id)) return current;
+        return [order, ...current];
+      });
+    };
+
+    socket.on("order:new", handleNewOrder);
+    return () => socket.off("order:new", handleNewOrder);
+  }, [socket]);
 
   const fetchOrders = async () => {
     try {

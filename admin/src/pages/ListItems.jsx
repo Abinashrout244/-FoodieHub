@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { FiTrash2, FiEdit } from 'react-icons/fi';
 import { productAPI } from '../services/api';
 import toast from 'react-hot-toast';
@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 const ListItems = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const initialFetchStarted = useRef(false);
 
   const [editingProduct, setEditingProduct] = useState(null);
   const [formData, setFormData] = useState({
@@ -16,17 +17,28 @@ const ListItems = () => {
   });
 
   useEffect(() => {
+    // StrictMode replays mount effects in development. Avoid overlapping
+    // requests whose late failure could leave the list empty.
+    if (initialFetchStarted.current) return;
+    initialFetchStarted.current = true;
     fetchProducts();
   }, []);
 
   const fetchProducts = async () => {
-    try {
-      const { data } = await productAPI.getAll();
-      setProducts(data);
-    } catch (error) {
-      toast.error('Failed to fetch products');
-    } finally {
-      setLoading(false);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const { data } = await productAPI.getAll();
+        setProducts(Array.isArray(data) ? data : []);
+        setLoading(false);
+        return;
+      } catch (error) {
+        if (attempt === 2) {
+          toast.error('Failed to fetch products');
+          setLoading(false);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
     }
   };
 
