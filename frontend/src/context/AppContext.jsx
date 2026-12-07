@@ -1,33 +1,61 @@
-import { createContext, useContext, useState, useEffect } from 'react';
-import { authAPI, productAPI, cartAPI } from '../services/api';
-import toast from 'react-hot-toast';
-import dummyProducts from '../utils/dummyData';
+import { createContext, useContext, useState, useEffect, useRef } from "react";
+import { authAPI, productAPI, cartAPI } from "../services/api";
+import toast from "react-hot-toast";
+import dummyProducts from "../utils/dummyData";
 
 const AppContext = createContext();
 
 export const useAppContext = () => useContext(AppContext);
 
 export const AppProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => {
+    try {
+      const storedUser = localStorage.getItem("user");
+      return storedUser ? JSON.parse(storedUser) : null;
+    } catch {
+      return null;
+    }
+  });
   const [products, setProducts] = useState([]);
-  const [cart, setCart] = useState([]);
+  const [cart, setCart] = useState(() => {
+    try {
+      const token = localStorage.getItem("token");
+      if (!token) {
+        const localCart = localStorage.getItem("guestCart");
+        return localCart ? JSON.parse(localCart) : [];
+      }
+      return [];
+    } catch {
+      return [];
+    }
+  });
   const [loading, setLoading] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [isAppLoaded, setIsAppLoaded] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [searchQuery, setSearchQuery] = useState("");
+  const initializationStarted = useRef(false);
 
   // Check for stored auth on mount
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    const storedUser = localStorage.getItem('user');
-    if (token && storedUser) {
-      setUser(JSON.parse(storedUser));
-      fetchCart();
-    }
-    // Load local cart for guests
-    const localCart = localStorage.getItem('guestCart');
-    if (localCart && !token) {
-      setCart(JSON.parse(localCart));
-    }
-    fetchProducts();
+    // React StrictMode replays effects in development. Keep startup data
+    // loading to one request so overlapping responses cannot clear products.
+    if (initializationStarted.current) return;
+    initializationStarted.current = true;
+
+    const initializeApp = async () => {
+      const token = localStorage.getItem("token");
+
+      const fetchPromises = [fetchProducts()];
+
+      if (token) {
+        fetchPromises.push(fetchCart());
+      }
+
+      await Promise.all(fetchPromises);
+      setIsAppLoaded(true);
+    };
+
+    initializeApp();
   }, []);
 
   // Fetch products (uses dummy data as fallback)
@@ -57,26 +85,46 @@ export const AppProvider = ({ children }) => {
   //     setLoading(false);
   //   }
   // };
-  
+
   const fetchProducts = async (category) => {
+    setLoading(true);
+
+    const cat = category === "All" ? "" : category;
+    const maxRetries = 2;
+
     try {
-      setLoading(true);
-      const cat = category === 'All' ? '' : category;
-      
-      // 1. Call your actual API
-      const { data } = await productAPI.getAll(cat);
-      
-      // 2. If data exists (even if it's an empty array from the DB), use it
-      // We removed the "data.length > 0" check so it doesn't jump to dummy data
-      if (data) {
-        setProducts(data);
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const { data } = await productAPI.getAll(cat);
+
+          setProducts(Array.isArray(data) ? data : []);
+          return;
+        } catch (error) {
+          console.error(
+            `Product fetch failed (attempt ${attempt + 1}):`,
+            error,
+          );
+
+          const status = error.response?.status;
+
+          // Don't retry client/authentication errors
+          if ([400, 401, 403, 404].includes(status)) {
+            throw error;
+          }
+
+          // Stop after the final attempt
+          if (attempt === maxRetries) {
+            throw error;
+          }
+
+          // Wait before retrying
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
       }
     } catch (error) {
-      console.error('Failed to fetch products from DB:', error);
-      console.error(error);
+      console.error("Failed to load products:", error);
       setProducts([]);
       toast.error("Failed to load products. Please try again.");
-    
     } finally {
       setLoading(false);
     }
@@ -88,28 +136,34 @@ export const AppProvider = ({ children }) => {
       const { data } = await cartAPI.get();
       setCart(data.items || []);
     } catch (error) {
-      console.error('Failed to fetch cart:', error);
+      console.error("Failed to fetch cart:", error);
     }
   };
 
   // Login
   const login = async (credentials) => {
     const { data } = await authAPI.login(credentials);
-    localStorage.setItem('token', data.token);
-    localStorage.setItem('user', JSON.stringify(data));
+    localStorage.setItem("token", data.token);
+    localStorage.setItem("user", JSON.stringify(data));
     setUser(data);
 
     // Sync guest cart to server
-    const guestCart = JSON.parse(localStorage.getItem('guestCart') || '[]');
+    const guestCart = JSON.parse(localStorage.getItem("guestCart") || "[]");
     if (guestCart.length > 0) {
       for (const item of guestCart) {
         try {
-          await cartAPI.add(item.productId?._id || item.productId, item.quantity);
+          const product = item.productId || {};
+          const pid = product._id || item.productId;
+          await cartAPI.add(pid, item.quantity, {
+            name: product.name,
+            image: product.image,
+            price: product.price,
+          });
         } catch (e) {
           // ignore sync errors
         }
       }
-      localStorage.removeItem('guestCart');
+      localStorage.removeItem("guestCart");
     }
 
     await fetchCart();
@@ -120,8 +174,8 @@ export const AppProvider = ({ children }) => {
   // Signup
   const signup = async (userData) => {
     const { data } = await authAPI.signup(userData);
-    localStorage.setItem('token', data.token);
-    localStorage.setItem('user', JSON.stringify(data));
+    localStorage.setItem("token", data.token);
+    localStorage.setItem("user", JSON.stringify(data));
     setUser(data);
     toast.success(`Welcome, ${data.name}!`);
     return data;
@@ -129,41 +183,54 @@ export const AppProvider = ({ children }) => {
 
   // Logout
   const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
     setUser(null);
     setCart([]);
-    toast.success('Logged out successfully');
+    toast.success("Logged out successfully");
+  };
+
+  // checkemail
+  const checkEmail = async (email) => {
+    const { data } = await authAPI.checkEmail({
+      email: email.trim().toLowerCase(),
+    });
+
+    return data;
   };
 
   // Add to cart
   const addToCart = async (product) => {
     if (user) {
       try {
-        const { data } = await cartAPI.add(product._id, 1);
+        const { data } = await cartAPI.add(product._id, 1, {
+          name: product.name,
+          image: product.image,
+          price: product.price,
+        });
         setCart(data.items || []);
-        toast.success('Added to cart!');
+        toast.success("Added to cart!");
       } catch (error) {
-        toast.error('Failed to add to cart');
+        toast.error("Failed to add to cart");
       }
     } else {
       // Guest cart (local storage)
       const existing = cart.find(
-        (item) => (item.productId?._id || item.productId) === product._id
+        (item) => (item.productId?._id || item.productId) === product._id,
       );
       let newCart;
       if (existing) {
         newCart = cart.map((item) =>
           (item.productId?._id || item.productId) === product._id
             ? { ...item, quantity: item.quantity + 1 }
-            : item
+            : item,
         );
       } else {
         newCart = [...cart, { productId: product, quantity: 1 }];
       }
       setCart(newCart);
-      localStorage.setItem('guestCart', JSON.stringify(newCart));
-      toast.success('Added to cart!');
+      localStorage.setItem("guestCart", JSON.stringify(newCart));
+      toast.success("Added to cart!");
     }
   };
 
@@ -174,23 +241,23 @@ export const AppProvider = ({ children }) => {
         const { data } = await cartAPI.update(productId, quantity);
         setCart(data.items || []);
       } catch (error) {
-        toast.error('Failed to update cart');
+        toast.error("Failed to update cart");
       }
     } else {
       let newCart;
       if (quantity <= 0) {
         newCart = cart.filter(
-          (item) => (item.productId?._id || item.productId) !== productId
+          (item) => (item.productId?._id || item.productId) !== productId,
         );
       } else {
         newCart = cart.map((item) =>
           (item.productId?._id || item.productId) === productId
             ? { ...item, quantity }
-            : item
+            : item,
         );
       }
       setCart(newCart);
-      localStorage.setItem('guestCart', JSON.stringify(newCart));
+      localStorage.setItem("guestCart", JSON.stringify(newCart));
     }
   };
 
@@ -200,17 +267,17 @@ export const AppProvider = ({ children }) => {
       try {
         const { data } = await cartAPI.remove(productId);
         setCart(data.items || []);
-        toast.success('Removed from cart');
+        toast.success("Removed from cart");
       } catch (error) {
-        toast.error('Failed to remove item');
+        toast.error("Failed to remove item");
       }
     } else {
       const newCart = cart.filter(
-        (item) => (item.productId?._id || item.productId) !== productId
+        (item) => (item.productId?._id || item.productId) !== productId,
       );
       setCart(newCart);
-      localStorage.setItem('guestCart', JSON.stringify(newCart));
-      toast.success('Removed from cart');
+      localStorage.setItem("guestCart", JSON.stringify(newCart));
+      toast.success("Removed from cart");
     }
   };
 
@@ -222,7 +289,7 @@ export const AppProvider = ({ children }) => {
       } catch (e) {}
     }
     setCart([]);
-    localStorage.removeItem('guestCart');
+    localStorage.removeItem("guestCart");
   };
 
   const value = {
@@ -232,15 +299,19 @@ export const AppProvider = ({ children }) => {
     loading,
     selectedCategory,
     setSelectedCategory,
+    searchQuery,
+    setSearchQuery,
     fetchProducts,
     login,
     signup,
     logout,
+    checkEmail,
     addToCart,
     updateCartQuantity,
     removeFromCart,
     clearCart,
     fetchCart,
+    isAppLoaded,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
