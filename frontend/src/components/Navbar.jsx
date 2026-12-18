@@ -8,19 +8,29 @@ import {
   FiX,
   FiLogOut,
   FiSearch,
+  FiBell,
 } from "react-icons/fi";
+
 import { useAppContext } from "../context/AppContext";
+import { useSocket } from "../context/SocketContext";
 import { getCartCount } from "../utils/helpers";
 
 const Navbar = () => {
   const { user, cart, products, logout, searchQuery, setSearchQuery } =
     useAppContext();
+
+  const { notifications, unreadCount, markAsRead, markAllAsRead } = useSocket();
+
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [localQuery, setLocalQuery] = useState("");
+
   const searchInputRef = useRef(null);
   const searchContainerRef = useRef(null);
+  const notificationRef = useRef(null);
+
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -57,17 +67,22 @@ const Navbar = () => {
     setLocalQuery("");
   };
 
-  // Submit search → navigate to home and filter
+  // Submit search
   const handleSearch = (query) => {
     const q = query ?? localQuery;
+
     setSearchQuery(q);
+
     if (q.trim()) {
       navigate("/");
-      // Smooth scroll to menu section
+
       setTimeout(() => {
-        document.getElementById("menu")?.scrollIntoView({ behavior: "smooth" });
+        document.getElementById("menu")?.scrollIntoView({
+          behavior: "smooth",
+        });
       }, 100);
     }
+
     closeSearch();
   };
 
@@ -75,9 +90,13 @@ const Navbar = () => {
   const handleSuggestionClick = (product) => {
     setSearchQuery(product.name);
     navigate("/");
+
     setTimeout(() => {
-      document.getElementById("menu")?.scrollIntoView({ behavior: "smooth" });
+      document.getElementById("menu")?.scrollIntoView({
+        behavior: "smooth",
+      });
     }, 100);
+
     closeSearch();
   };
 
@@ -87,7 +106,7 @@ const Navbar = () => {
     if (e.key === "Escape") closeSearch();
   };
 
-  // Close on outside click
+  // Close search on outside click
   useEffect(() => {
     const handler = (e) => {
       if (
@@ -97,18 +116,53 @@ const Navbar = () => {
         closeSearch();
       }
     };
-    if (isSearchOpen) document.addEventListener("mousedown", handler);
+
+    if (isSearchOpen) {
+      document.addEventListener("mousedown", handler);
+    }
+
     return () => document.removeEventListener("mousedown", handler);
   }, [isSearchOpen]);
 
   // Close profile dropdown on outside click
   useEffect(() => {
     const handler = (e) => {
-      if (!e.target.closest("#profile-dropdown")) setIsProfileOpen(false);
+      if (!e.target.closest("#profile-dropdown")) {
+        setIsProfileOpen(false);
+      }
     };
-    if (isProfileOpen) document.addEventListener("mousedown", handler);
+
+    if (isProfileOpen) {
+      document.addEventListener("mousedown", handler);
+    }
+
     return () => document.removeEventListener("mousedown", handler);
   }, [isProfileOpen]);
+
+  // Close notification dropdown on outside click
+  useEffect(() => {
+    const handler = (e) => {
+      if (
+        notificationRef.current &&
+        !notificationRef.current.contains(e.target)
+      ) {
+        setIsNotificationOpen(false);
+      }
+    };
+
+    if (isNotificationOpen) {
+      document.addEventListener("mousedown", handler);
+    }
+
+    return () => document.removeEventListener("mousedown", handler);
+  }, [isNotificationOpen]);
+
+  // Format notification date
+  const formatNotificationDate = (date) => {
+    if (!date) return "Just now";
+
+    return new Date(date).toLocaleString();
+  };
 
   return (
     <motion.nav
@@ -126,6 +180,7 @@ const Navbar = () => {
                 🍔
               </span>
             </div>
+
             <span className="font-display text-xl md:text-2xl font-black tracking-tight bg-gradient-to-r from-primary via-orange-400 to-accent bg-clip-text text-transparent">
               FoodieHub
             </span>
@@ -138,6 +193,7 @@ const Navbar = () => {
                 link.path === "/"
                   ? location.pathname === "/"
                   : location.pathname.startsWith(link.path);
+
               return (
                 <Link
                   key={link.name}
@@ -147,6 +203,7 @@ const Navbar = () => {
                   }`}
                 >
                   {link.name}
+
                   {isActive && (
                     <motion.span
                       layoutId="nav-underline"
@@ -165,7 +222,7 @@ const Navbar = () => {
 
           {/* Functional Actions System */}
           <div className="flex items-center gap-3">
-            {/* ── Desktop Fluid Search Container ── */}
+            {/* Desktop Fluid Search Container */}
             <div ref={searchContainerRef} className="relative hidden md:block">
               <div className="flex items-center bg-white/[0.03] border border-white/10 focus-within:border-primary/50 focus-within:bg-dark-lighter/80 rounded-xl transition-all duration-300 overflow-hidden">
                 <motion.div
@@ -173,6 +230,7 @@ const Navbar = () => {
                   className="flex items-center h-10"
                 >
                   <FiSearch className="text-gray-400 ml-3 shrink-0" size={16} />
+
                   <input
                     ref={searchInputRef}
                     type="text"
@@ -207,7 +265,7 @@ const Navbar = () => {
                 </button>
               </div>
 
-              {/* Real-time Inline Context Search Drops */}
+              {/* Search Suggestions */}
               <AnimatePresence>
                 {isSearchOpen &&
                   (localQuery.trim() || suggestions.length > 0) && (
@@ -223,6 +281,7 @@ const Navbar = () => {
                           <p className="px-4 py-2.5 text-gray-500 text-[11px] font-bold uppercase tracking-wider border-b border-white/5 bg-white/[0.01]">
                             Suggested Matches
                           </p>
+
                           <div className="max-h-64 overflow-y-auto divide-y divide-white/5">
                             {suggestions.map((product) => (
                               <button
@@ -241,14 +300,17 @@ const Navbar = () => {
                                     }}
                                   />
                                 </div>
+
                                 <div className="flex-1 min-w-0">
                                   <p className="text-white text-sm font-semibold truncate group-hover:text-primary transition-colors">
                                     {product.name}
                                   </p>
+
                                   <p className="text-gray-400 text-xs mt-0.5">
                                     {product.category}
                                   </p>
                                 </div>
+
                                 <span className="text-primary text-sm font-bold shrink-0 bg-primary/10 px-2 py-0.5 rounded-lg">
                                   ₹{product.price}
                                 </span>
@@ -276,6 +338,139 @@ const Navbar = () => {
               </AnimatePresence>
             </div>
 
+            {/* Notification Bell */}
+            {user && (
+              <div className="relative" ref={notificationRef}>
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => setIsNotificationOpen((prev) => !prev)}
+                  className="relative p-2.5 text-gray-400 hover:text-white rounded-xl hover:bg-white/5 transition-all"
+                  title="Notifications"
+                  aria-label="Open notifications"
+                >
+                  <FiBell size={20} />
+
+                  <AnimatePresence>
+                    {unreadCount > 0 && (
+                      <motion.span
+                        initial={{ scale: 0, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0, opacity: 0 }}
+                        className="absolute -top-0.5 -right-0.5 bg-gradient-to-r from-primary to-orange-500 text-white text-[10px] min-w-5 h-5 px-1 rounded-full flex items-center justify-center font-black border border-dark"
+                      >
+                        {unreadCount > 99 ? "99+" : unreadCount}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </motion.button>
+
+                {/* Notification Dropdown */}
+                <AnimatePresence>
+                  {isNotificationOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 10, scale: 0.97 }}
+                      transition={{ duration: 0.2 }}
+                      className="absolute right-0 mt-3 w-[320px] sm:w-[380px] bg-dark-lighter border border-white/10 rounded-2xl shadow-2xl overflow-hidden z-[60]"
+                    >
+                      {/* Header */}
+                      <div className="flex items-center justify-between px-4 py-4 border-b border-white/10">
+                        <div>
+                          <h3 className="text-white font-bold text-sm">
+                            Notifications
+                          </h3>
+
+                          <p className="text-gray-500 text-xs mt-1">
+                            {unreadCount} unread notifications
+                          </p>
+                        </div>
+
+                        {unreadCount > 0 && (
+                          <button
+                            onClick={markAllAsRead}
+                            className="text-primary hover:text-orange-400 text-xs font-semibold transition-colors"
+                          >
+                            Mark all read
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Notification List */}
+                      <div className="max-h-[380px] overflow-y-auto">
+                        {notifications.length > 0 ? (
+                          notifications.map((notification) => (
+                            <button
+                              key={notification._id}
+                              onClick={() => {
+                                if (!notification.isRead) {
+                                  markAsRead(notification._id);
+                                }
+
+                                setIsNotificationOpen(false);
+                              }}
+                              className={`w-full text-left flex items-start gap-3 px-4 py-4 border-b border-white/5 hover:bg-white/5 transition-colors ${
+                                !notification.isRead ? "bg-primary/[0.05]" : ""
+                              }`}
+                            >
+                              <div className="w-9 h-9 shrink-0 rounded-xl bg-primary/10 flex items-center justify-center">
+                                <FiBell className="text-primary" size={17} />
+                              </div>
+
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-white text-sm font-semibold truncate">
+                                    {notification.title}
+                                  </p>
+
+                                  {!notification.isRead && (
+                                    <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
+                                  )}
+                                </div>
+
+                                <p className="text-gray-400 text-xs mt-1 leading-relaxed">
+                                  {notification.message}
+                                </p>
+
+                                <p className="text-gray-600 text-[10px] mt-2">
+                                  {formatNotificationDate(
+                                    notification.createdAt,
+                                  )}
+                                </p>
+                              </div>
+                            </button>
+                          ))
+                        ) : (
+                          <div className="py-12 px-4 text-center">
+                            <FiBell
+                              size={30}
+                              className="mx-auto text-gray-600 mb-3"
+                            />
+
+                            <p className="text-gray-300 text-sm font-semibold">
+                              No notifications yet
+                            </p>
+
+                            <p className="text-gray-500 text-xs mt-1">
+                              We'll notify you when something happens.
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Footer */}
+                      <div className="px-4 py-3 border-t border-white/10 text-center">
+                        <p className="text-gray-500 text-[11px]">
+                          Showing your latest notifications
+                        </p>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
+
             {/* Shopping Cart Control */}
             <motion.button
               whileHover={{ scale: 1.05 }}
@@ -285,6 +480,7 @@ const Navbar = () => {
               title="View Cart"
             >
               <FiShoppingCart size={20} />
+
               <AnimatePresence>
                 {cartCount > 0 && (
                   <motion.span
@@ -313,6 +509,7 @@ const Navbar = () => {
                       {user.name?.charAt(0).toUpperCase()}
                     </span>
                   </div>
+
                   <span className="hidden lg:block text-xs font-semibold text-gray-300 tracking-wide max-w-[90px] truncate">
                     {user.name}
                   </span>
@@ -331,9 +528,10 @@ const Navbar = () => {
                         onClick={() => setIsProfileOpen(false)}
                         className="flex items-center gap-2.5 px-4 py-3 text-sm text-gray-300 hover:bg-white/5 hover:text-white transition-all font-medium"
                       >
-                        <FiUser size={16} className="text-gray-400" /> My
-                        Profile
+                        <FiUser size={16} className="text-gray-400" />
+                        My Profile
                       </Link>
+
                       <button
                         onClick={() => {
                           logout();
@@ -341,7 +539,8 @@ const Navbar = () => {
                         }}
                         className="flex items-center gap-2.5 w-full px-4 py-3 text-sm text-red-400 hover:bg-red-500/10 transition-all font-semibold"
                       >
-                        <FiLogOut size={16} /> Secure Logout
+                        <FiLogOut size={16} />
+                        Secure Logout
                       </button>
                     </motion.div>
                   )}
@@ -384,6 +583,7 @@ const Navbar = () => {
               {/* Mobile Search Engine Bar */}
               <div className="flex items-center bg-dark border border-white/10 focus-within:border-primary/60 rounded-xl overflow-hidden shadow-inner">
                 <FiSearch className="text-gray-500 ml-3.5 shrink-0" size={16} />
+
                 <input
                   type="text"
                   value={localQuery}
@@ -397,6 +597,7 @@ const Navbar = () => {
                   placeholder="Search food cravings..."
                   className="flex-1 bg-transparent text-white text-sm px-3 py-3 outline-none placeholder-gray-600 font-medium"
                 />
+
                 <button
                   onClick={() => {
                     handleSearch(localQuery);
@@ -415,6 +616,7 @@ const Navbar = () => {
                     link.path === "/"
                       ? location.pathname === "/"
                       : location.pathname.startsWith(link.path);
+
                   return (
                     <Link
                       key={link.name}
@@ -427,6 +629,7 @@ const Navbar = () => {
                       }`}
                     >
                       <span>{link.name}</span>
+
                       {isActive && (
                         <span className="w-1.5 h-1.5 rounded-full bg-primary" />
                       )}
@@ -435,7 +638,29 @@ const Navbar = () => {
                 })}
               </div>
 
-              {/* Fallback Mobile CTA Authentication */}
+              {/* Mobile Notifications */}
+              {user && (
+                <button
+                  onClick={() => {
+                    setIsNotificationOpen(true);
+                    setIsMobileMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between py-3 px-4 rounded-xl text-gray-300 hover:bg-white/5"
+                >
+                  <span className="flex items-center gap-3">
+                    <FiBell size={18} />
+                    Notifications
+                  </span>
+
+                  {unreadCount > 0 && (
+                    <span className="bg-primary text-white text-xs px-2 py-1 rounded-full">
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {/* Mobile Authentication */}
               {!user && (
                 <button
                   onClick={() => {

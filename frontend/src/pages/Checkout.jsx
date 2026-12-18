@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { FiCreditCard, FiDollarSign, FiMapPin } from 'react-icons/fi';
@@ -9,9 +9,10 @@ import { pageTransition } from '../animations/motionVariants';
 import toast from 'react-hot-toast';
 
 const Checkout = () => {
-  const { cart, user, clearCart } = useAppContext();
+  const { cart, user, clearCart, isAppLoaded } = useAppContext();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [address, setAddress] = useState({
     street: '',
@@ -63,8 +64,11 @@ const Checkout = () => {
       });
 
       await clearCart();
-      toast.success('Order placed successfully! 🎉');
-      navigate('/profile');
+      // Show success animation instead of immediate redirect
+      setIsSuccess(true);
+      setTimeout(() => {
+        navigate('/profile');
+      }, 2500);
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to place order');
     } finally {
@@ -72,9 +76,97 @@ const Checkout = () => {
     }
   };
 
-  if (cart.length === 0) {
-    navigate('/');
+  useEffect(() => {
+    if (isAppLoaded && cart.length === 0 && !isSuccess) {
+      navigate('/');
+    }
+  }, [cart.length, isSuccess, isAppLoaded, navigate]);
+
+  if (!isAppLoaded) {
+    return (
+      <div className="flex justify-center items-center h-[70vh]">
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+
+  if (cart.length === 0 && !isSuccess) {
     return null;
+  }
+
+  if (isSuccess) {
+    return (
+      <motion.div 
+        {...pageTransition}
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 flex flex-col items-center justify-center min-h-[70vh]"
+      >
+        <motion.div
+           initial={{ scale: 0 }}
+           animate={{ scale: 1 }}
+           transition={{ type: "spring", stiffness: 200, damping: 20 }}
+           className="w-28 h-28 rounded-full bg-green-500/10 flex items-center justify-center mb-8 relative"
+        >
+          {/* Pulsing rings */}
+          <motion.div
+            initial={{ scale: 0.8, opacity: 0.8 }}
+            animate={{ scale: 1.5, opacity: 0 }}
+            transition={{ duration: 1.5, repeat: Infinity, ease: "easeOut", delay: 0.2 }}
+            className="absolute inset-0 rounded-full border-2 border-green-500/50"
+          />
+          <motion.div
+            initial={{ scale: 0.8, opacity: 0.8 }}
+            animate={{ scale: 1.8, opacity: 0 }}
+            transition={{ duration: 1.5, repeat: Infinity, ease: "easeOut", delay: 0.6 }}
+            className="absolute inset-0 rounded-full border-2 border-green-400/30"
+          />
+          
+          {/* Checkmark drawing animation */}
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="w-12 h-12 text-green-400 relative z-10"
+          >
+            <motion.path
+              initial={{ pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: 0.6, ease: "easeOut", delay: 0.4 }}
+              d="M20 6L9 17l-5-5"
+            />
+          </svg>
+        </motion.div>
+
+        <motion.h2 
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.7 }}
+          className="font-display text-3xl md:text-5xl font-bold text-white mb-4 text-center"
+        >
+          Payment <span className="text-green-400">Successful!</span>
+        </motion.h2>
+        <motion.p
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.9 }}
+          className="text-gray-400 text-center text-lg max-w-md"
+        >
+          Your order has been placed securely and is now being processed.
+        </motion.p>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 1.4 }}
+          className="mt-10 flex items-center gap-3 bg-dark-lighter px-5 py-2.5 rounded-full border border-gray-800"
+        >
+          <div className="w-4 h-4 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+          <span className="text-gray-300 text-sm font-medium">Redirecting to your orders...</span>
+        </motion.div>
+      </motion.div>
+    );
   }
 
   return (

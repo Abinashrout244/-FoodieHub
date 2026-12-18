@@ -58,7 +58,7 @@ const DishCard = ({ dish, index, size, span }) => {
     ny.set(0.5);
   };
 
-  console.log(dish);
+  // console.log(dish);
 
   return (
     <motion.div

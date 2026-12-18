@@ -1,7 +1,6 @@
 import { createContext, useContext, useState, useEffect, useRef } from "react";
 import { authAPI, productAPI, cartAPI } from "../services/api";
 import toast from "react-hot-toast";
-import dummyProducts from "../utils/dummyData";
 
 const AppContext = createContext();
 
@@ -57,34 +56,6 @@ export const AppProvider = ({ children }) => {
 
     initializeApp();
   }, []);
-
-  // Fetch products (uses dummy data as fallback)
-  // const fetchProducts = async (category) => {
-  //   try {
-  //     setLoading(true);
-  //     const cat = category === 'All' ? '' : category;
-  //     const { data } = await productAPI.getAll(cat);
-  //     if (data && data.length > 0) {
-  //       setProducts(data);
-  //     } else {
-  //       // Use dummy data when backend has no products yet
-  //       const filtered = cat
-  //         ? dummyProducts.filter((p) => p.category === cat)
-  //         : dummyProducts;
-  //       setProducts(filtered);
-  //     }
-  //   } catch (error) {
-  //     console.error('Failed to fetch products, using dummy data:', error);
-  //     // Fallback to dummy data if API fails
-  //     const cat = category === 'All' ? '' : category;
-  //     const filtered = cat
-  //       ? dummyProducts.filter((p) => p.category === cat)
-  //       : dummyProducts;
-  //     setProducts(filtered);
-  //   } finally {
-  //     setLoading(false);
-  //   }
-  // };
 
   const fetchProducts = async (category) => {
     setLoading(true);
@@ -286,7 +257,9 @@ export const AppProvider = ({ children }) => {
     if (user) {
       try {
         await cartAPI.clear();
-      } catch (e) {}
+      } catch (e) {
+        console.log(e.message);
+      }
     }
     setCart([]);
     localStorage.removeItem("guestCart");

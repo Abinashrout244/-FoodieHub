@@ -20,7 +20,6 @@ import {
   Wheat,
   Beef,
 } from "lucide-react";
-import dummyRestaurants from "../utils/dummyRestaurants";
 
 // ── Cuisine filter chips ─────────────────────────────────────────
 const CUISINES = [
@@ -182,26 +181,9 @@ const Restaurants = () => {
         const { data } = await restaurantAPI.getAll(activeCuisine, search);
         setRestaurants(data);
       } catch (err) {
-        console.warn("API unavailable, using dummy data:", err.message);
-        // Fallback: client-side filter on dummy data
-        let list = [...dummyRestaurants];
-        if (search.trim()) {
-          const q = search.toLowerCase();
-          list = list.filter(
-            (r) =>
-              r.name.toLowerCase().includes(q) ||
-              r.cuisines.some((c) => c.toLowerCase().includes(q)),
-          );
-        }
-        if (activeCuisine !== "All") {
-          list = list.filter((r) =>
-            r.cuisines.some(
-              (c) => c.toLowerCase() === activeCuisine.toLowerCase(),
-            ),
-          );
-        }
-        setRestaurants(list);
-        setError(false); // don't show error — dummy data is fine
+        console.error("Restaurant fetch failed:", err);
+        setRestaurants([]);
+        setError(true);
       } finally {
         setLoading(false);
       }

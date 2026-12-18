@@ -29,7 +29,6 @@ import {
 } from "../animations/motionVariants";
 import { useAppContext } from "../context/AppContext";
 import { restaurantAPI } from "../services/api";
-import dummyRestaurants from "../utils/dummyRestaurants";
 
 const slug = (s) =>
   `cat-${String(s)
@@ -471,7 +470,7 @@ const RestaurantDetail = () => {
 
   const closeModal = useCallback(() => setSelectedItem(null), []);
 
-  // ── Fetch restaurant from API (fallback to dummy) ──
+  // Fetch restaurant details from the API.
   useEffect(() => {
     let cancelled = false;
     const fetchRestaurant = async () => {
@@ -480,8 +479,8 @@ const RestaurantDetail = () => {
         const { data } = await restaurantAPI.getById(id);
         if (!cancelled) setRestaurant(data);
       } catch (err) {
-        const found = dummyRestaurants.find((r) => r._id === id);
-        if (!cancelled) setRestaurant(found || null);
+        console.error("Restaurant fetch failed:", err);
+        if (!cancelled) setRestaurant(null);
       } finally {
         if (!cancelled) setPageLoading(false);
       }
