@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAppContext } from "../context/AppContext";
 import ProductCard from "../components/ProductCard";
@@ -28,6 +28,7 @@ const Home = () => {
 
   // Keeps the Popular Dishes list fixed when a category filter is applied
   const [popularSource, setPopularSource] = useState([]);
+  const hasMounted = useRef(false);
 
   if (
     selectedCategory === "All" &&
@@ -43,6 +44,12 @@ const Home = () => {
   // }, [products, selectedCategory]);
 
   useEffect(() => {
+    // AppContext loads the initial product list on app startup. Fetch here only
+    // when the user changes category to avoid competing first-load requests.
+    if (!hasMounted.current) {
+      hasMounted.current = true;
+      return;
+    }
     fetchProducts(selectedCategory === "All" ? undefined : selectedCategory);
   }, [selectedCategory]);
 
